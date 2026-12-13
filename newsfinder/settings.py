@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import os
 
+from newsfinder.isolate import isolate
+
 DEFAULT_MODEL = "grok-4.7"
 DEFAULT_CONTACT = "student@example.com"
 
@@ -29,7 +31,7 @@ def load_settings() -> dict[str, str]:
 
 
 def _streamlit_secrets() -> tuple[str, str, str]:
-    try:
+    def _read() -> tuple[str, str, str]:
         import streamlit as st
 
         secrets = st.secrets
@@ -38,5 +40,5 @@ def _streamlit_secrets() -> tuple[str, str, str]:
             str(secrets.get("XAI_MODEL", "") or "").strip(),
             str(secrets.get("SEC_CONTACT_EMAIL", "") or "").strip(),
         )
-    except Exception:
-        return "", "", ""
+
+    return isolate("streamlit secrets", _read, ("", "", ""))

@@ -152,7 +152,7 @@ def _float_or(value, fallback: float) -> float:
 def _present(params, key: str) -> bool:
     try:
         return key in params and params.get(key) not in (None, "")
-    except Exception:
+    except (TypeError, AttributeError):
         return False
 
 

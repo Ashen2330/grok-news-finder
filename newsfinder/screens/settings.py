@@ -2,6 +2,7 @@
 
 import streamlit as st
 
+from newsfinder.isolate import isolate
 from newsfinder.prefs import default_prefs
 from newsfinder.ui import current_prefs, queue_setup, read_setup_upload, setup_json
 
@@ -36,10 +37,19 @@ def page() -> None:
     if uploaded is not None:
         token = f"{uploaded.name}:{uploaded.size}"
         if token != st.session_state.get("_loaded_token"):
-            try:
-                loaded = read_setup_upload(uploaded.getvalue())
-            except Exception as exc:  # noqa: BLE001 — bad files should not crash the page
-                st.error(f"Could not read that file: {exc}")
+            errors: list[Exception] = []
+
+            def _failed(_step: str, exc: Exception) -> None:
+                errors.append(exc)
+
+            loaded = isolate(
+                "setup upload",
+                lambda: read_setup_upload(uploaded.getvalue()),
+                None,
+                on_error=_failed,
+            )
+            if errors:
+                st.error(f"Could not read that file: {errors[0]}")
             else:
                 st.session_state._loaded_token = token
                 queue_setup(loaded)

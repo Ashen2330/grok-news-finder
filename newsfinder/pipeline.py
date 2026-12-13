@@ -6,6 +6,7 @@ import hashlib
 
 from newsfinder.dedup import deduplicate
 from newsfinder.event_study import attach_studies
+from newsfinder.isolate import isolate
 from newsfinder.models import SourceStatus, Story, story_from_dict, story_to_dict
 from newsfinder.prefs import UserPrefs
 from newsfinder.prices import bars_from_payload, bars_to_payload, download_prices, tickers_for_prices
@@ -17,30 +18,15 @@ from newsfinder.textutil import title_key
 
 def build_corpus(prefs: UserPrefs) -> dict:
     settings = load_settings()
-    try:
-        stories, statuses = fetch_all(prefs, settings["sec_contact_email"])
-    except Exception as exc:  # noqa: BLE001 — the page should still open
-        stories = []
-        statuses = [SourceStatus("feeds", "Feeds", False, 0, str(exc)[:180])]
-    try:
-        stories = deduplicate(stories)
-    except Exception:
-        stories = list(stories)
+    stories, statuses = _fetch_stories(prefs, settings["sec_contact_email"])
+    stories = isolate("deduplicate", lambda: deduplicate(stories), list(stories))
     assign_ids(stories)
-    try:
-        mode = tag_stories(
-            stories,
-            api_key=settings["api_key"],
-            model=settings["model"],
-        )
-    except Exception:
-        for story in stories:
-            _force_heuristic(story)
-        mode = "heuristic"
-    try:
-        prices = download_prices(tickers_for_prices(stories, prefs.watchlist))
-    except Exception:
-        prices = {}
+    mode = _tag_stories(stories, settings)
+    prices = isolate(
+        "download_prices",
+        lambda: download_prices(tickers_for_prices(stories, prefs.watchlist)),
+        {},
+    )
     return {
         "stories": [story_to_dict(story) for story in stories],
         "prices": bars_to_payload(prices),
@@ -57,6 +43,43 @@ def build_corpus(prefs: UserPrefs) -> dict:
         "tagger": mode,
         "model": settings["model"],
     }
+
+
+def _fetch_stories(
+    prefs: UserPrefs,
+    contact_email: str,
+) -> tuple[list[Story], list[SourceStatus]]:
+    errors: list[Exception] = []
+
+    def _failed(_step: str, exc: Exception) -> None:
+        errors.append(exc)
+
+    fetched = isolate(
+        "fetch_all",
+        lambda: fetch_all(prefs, contact_email),
+        ([], []),
+        on_error=_failed,
+    )
+    if errors:
+        return [], [SourceStatus("feeds", "Feeds", False, 0, str(errors[0])[:180])]
+    return fetched
+
+
+def _tag_stories(stories: list[Story], settings: dict) -> str:
+    def _failed(_step: str, _exc: Exception) -> None:
+        for story in stories:
+            _force_heuristic(story)
+
+    return isolate(
+        "tag_stories",
+        lambda: tag_stories(
+            stories,
+            api_key=settings["api_key"],
+            model=settings["model"],
+        ),
+        "heuristic",
+        on_error=_failed,
+    )
 
 
 def present(corpus: dict, prefs: UserPrefs, now=None) -> list[Story]:

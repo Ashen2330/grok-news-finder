@@ -221,7 +221,8 @@ def tag_stories(
         except AuthError:
             auth_failed = True
             found = {}
-        except Exception:
+        except (requests.RequestException, json.JSONDecodeError, ValueError, AttributeError):
+            # HTTP, JSON, and shape errors from call_grok. Not a blanket Exception.
             found = {}
         for story in batch:
             tag = found.get(story.story_id)

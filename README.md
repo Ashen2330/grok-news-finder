@@ -77,8 +77,12 @@ Leave `XAI_API_KEY` empty if you only want the keyword tagger. Put your own emai
 Run the tests (they do not touch the network):
 
 ```bash
+pip install -r requirements-dev.txt
 pytest
+ruff check .
 ```
+
+`ruff` allows a blind `except Exception` only in `newsfinder/isolate.py`. That helper is the fail-soft boundary.
 
 Write a digest file for a weekday morning around 07:30 Taipei, after the US close:
 
@@ -103,7 +107,7 @@ Read it in this order if you have to explain it out loud.
 
 1. `streamlit_app.py` is the entry point. It draws the sidebar and the menu (Feed, Story, Settings, About). `newsfinder/screens/` is those four screens. They call the library. They do not decide the rank.
 2. `newsfinder/ui.py` is the sidebar and the 45-minute cache. The sliders are tied to the URL and kept for the whole visit, so changing pages does not reset them.
-3. `newsfinder/sources.py` downloads every feed. A failure is recorded and the loop continues. MOPS is decoded as Big5 here.
+3. `newsfinder/sources.py` downloads every feed. A failure is recorded and the loop continues. MOPS is decoded as Big5 here. That catch, and the other fail-soft steps, go through `newsfinder/isolate.py`.
 4. `newsfinder/dedup.py` merges copies of the same story (same URL, or almost the same title).
 5. `newsfinder/tagger.py` asks Grok for JSON, checks it, and falls back to keywords. Search this file for `json.loads`. There is no `eval`.
 6. `newsfinder/scoring.py` is the weighted sum. `rank_stories` returns every story it was given.
