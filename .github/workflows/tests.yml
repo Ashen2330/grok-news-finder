@@ -13,6 +13,18 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r requirements-dev.txt
+      - name: Lint blind exception handlers
+        run: ruff check .
+      - name: Confirm BLE001 catches the pre-fix pattern
+        run: |
+          set +e
+          output=$(ruff check --ignore-noqa tests/fixtures/broad_except.py 2>&1)
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+          test "$status" -ne 0
+          count=$(printf '%s\n' "$output" | grep -c BLE001)
+          test "$count" -ge 2
       - name: Run tests
         run: pytest

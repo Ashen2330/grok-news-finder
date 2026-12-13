@@ -5,7 +5,17 @@ from datetime import date
 import pandas as pd
 
 from newsfinder.event_study import forward_return
-from newsfinder.prices import frame_to_bars
+from newsfinder.prices import download_prices, frame_to_bars
+
+
+def test_download_failure_returns_empty_bars(monkeypatch):
+    import yfinance as yf
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("yfinance down")
+
+    monkeypatch.setattr(yf, "download", boom)
+    assert download_prices(["NVDA", "SPY"]) == {"NVDA": [], "SPY": []}
 
 
 def test_frame_to_bars_reads_the_multiindex():

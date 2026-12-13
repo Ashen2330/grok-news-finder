@@ -16,6 +16,7 @@ from urllib.parse import urlencode
 import feedparser
 import requests
 
+from newsfinder.isolate import isolate
 from newsfinder.market import normalize_ticker, yahoo_symbol
 from newsfinder.models import SourceStatus, Story
 from newsfinder.prefs import UserPrefs
@@ -139,10 +140,7 @@ def fetch_all(
         }
         for future in as_completed(futures):
             spec = futures[future]
-            try:
-                downloaded.append((spec, future.result(), ""))
-            except Exception as exc:  # noqa: BLE001 — one feed must not sink the page
-                downloaded.append((spec, None, _short_error(exc)))
+            downloaded.append(_download_feed(spec, future))
 
     stories: list[Story] = []
     statuses: list[SourceStatus] = []
@@ -150,15 +148,45 @@ def fetch_all(
         if error or content is None:
             statuses.append(SourceStatus(spec.id, spec.label, False, 0, error or "no response"))
             continue
-        try:
-            items = parse_feed(spec, content)
-        except Exception as exc:  # noqa: BLE001
-            statuses.append(SourceStatus(spec.id, spec.label, False, 0, _short_error(exc)))
+        items, parse_error = _parse_feed(spec, content)
+        if parse_error or items is None:
+            statuses.append(SourceStatus(spec.id, spec.label, False, 0, parse_error or "no response"))
             continue
         stories.extend(items)
         statuses.append(SourceStatus(spec.id, spec.label, True, len(items), ""))
     statuses.sort(key=lambda status: status.label)
     return stories, statuses
+
+
+def _download_feed(spec: SourceSpec, future) -> tuple[SourceSpec, bytes | None, str]:
+    """One feed download. A failure is an error string, not a raised exception."""
+
+    errors: list[str] = []
+
+    def _pull() -> tuple[SourceSpec, bytes, str]:
+        return (spec, future.result(), "")
+
+    def _failed(_step: str, exc: Exception) -> None:
+        errors.append(_short_error(exc))
+
+    row = isolate(f"download {spec.id}", _pull, None, on_error=_failed)
+    if errors or row is None:
+        return (spec, None, errors[0] if errors else "no response")
+    return row
+
+
+def _parse_feed(spec: SourceSpec, content: bytes) -> tuple[list[Story] | None, str]:
+    """Stories from one feed, or an error string when parsing fails."""
+
+    errors: list[str] = []
+
+    def _failed(_step: str, exc: Exception) -> None:
+        errors.append(_short_error(exc))
+
+    items = isolate(f"parse {spec.id}", lambda: parse_feed(spec, content), None, on_error=_failed)
+    if errors:
+        return None, errors[0]
+    return items, ""
 
 
 def http_get(url: str, headers: dict, timeout: float = 15) -> bytes:

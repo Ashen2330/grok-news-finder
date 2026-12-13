@@ -2,6 +2,7 @@
 
 import streamlit as st
 
+from newsfinder.isolate import isolate
 from newsfinder.ui import (
     chips_markdown,
     corpus_statuses,
@@ -16,11 +17,17 @@ from newsfinder.ui import (
 
 def page() -> None:
     prefs = current_prefs()
-    try:
-        corpus, ranked = load_ranked(prefs)
+    errors: list[Exception] = []
+
+    def _failed(_step: str, exc: Exception) -> None:
+        errors.append(exc)
+
+    loaded = isolate("feed refresh", lambda: load_ranked(prefs), None, on_error=_failed)
+    if errors:
+        corpus, ranked, error = {"statuses": [], "tagger": "heuristic"}, [], str(errors[0])
+    else:
+        corpus, ranked = loaded
         error = ""
-    except Exception as exc:  # noqa: BLE001 — show a failed refresh instead of a blank crash
-        corpus, ranked, error = {"statuses": [], "tagger": "heuristic"}, [], str(exc)
 
     st.title("Grok News Finder")
     st.write(

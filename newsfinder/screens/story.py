@@ -4,6 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from newsfinder.event_study import DISCLAIMER, indexed_window, similar_news
+from newsfinder.isolate import isolate
 from newsfinder.market import yahoo_symbol
 from newsfinder.prices import bars_from_payload
 from newsfinder.scoring import breakdown
@@ -12,11 +13,17 @@ from newsfinder.ui import chips_markdown, current_prefs, format_pct, format_time
 
 def page() -> None:
     prefs = current_prefs()
-    try:
-        corpus, ranked = load_ranked(prefs)
+    errors: list[Exception] = []
+
+    def _failed(_step: str, exc: Exception) -> None:
+        errors.append(exc)
+
+    loaded = isolate("story refresh", lambda: load_ranked(prefs), None, on_error=_failed)
+    if errors:
+        corpus, ranked, error = {}, [], str(errors[0])
+    else:
+        corpus, ranked = loaded
         error = ""
-    except Exception as exc:  # noqa: BLE001
-        corpus, ranked, error = {}, [], str(exc)
 
     st.title("Story")
     st.caption(DISCLAIMER)

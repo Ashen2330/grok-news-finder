@@ -170,6 +170,25 @@ def test_valid_model_json_is_applied_and_then_cached():
     assert again.magnitude == 0.91
 
 
+def test_grok_call_error_falls_back_for_that_batch():
+    def caller(_headlines, _api_key, _model):
+        raise ValueError("response had no text")
+
+    story = make_story(headline="Tesla outlines a cheaper car plan", story_id="t1")
+    mode = tag_stories([story], api_key="test-key", model="grok-4.7", cache={}, caller=caller)
+    assert mode == "heuristic"
+    assert story.tag_source == "heuristic"
+
+
+def test_unexpected_tagger_error_propagates():
+    def caller(_headlines, _api_key, _model):
+        raise RuntimeError("bug")
+
+    story = make_story(headline="Tesla outlines a cheaper car plan", story_id="t1")
+    with pytest.raises(RuntimeError):
+        tag_stories([story], api_key="test-key", model="grok-4.7", cache={}, caller=caller)
+
+
 def test_auth_failure_stops_later_batches_and_falls_back():
     calls = {"n": 0}
 

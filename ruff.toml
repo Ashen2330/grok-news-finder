@@ -1,0 +1,12 @@
+# First lint slice: bare except (E722) and blind except Exception (BLE001).
+# Not a repo-wide style migration. isolate() is the only allowed Exception boundary.
+
+target-version = "py311"
+extend-exclude = ["tests/fixtures/broad_except.py"]
+
+[lint]
+select = ["E722", "BLE001"]
+
+[lint.per-file-ignores]
+# BLE001 is allowed only in isolate(), the fail-soft helper.
+"newsfinder/isolate.py" = ["BLE001"]

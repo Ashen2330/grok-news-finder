@@ -11,10 +11,12 @@ from datetime import date
 
 import pandas as pd
 
+from newsfinder.isolate import isolate
 from newsfinder.market import normalize_ticker, yahoo_symbol
 from newsfinder.models import Bar, Story
 
 PRICE_TICKER_LIMIT = 24
+_DOWNLOAD_FAILED = object()
 
 
 def tickers_for_prices(stories: list[Story], watchlist: list[str]) -> list[str]:
@@ -43,13 +45,15 @@ def tickers_for_prices(stories: list[Story], watchlist: list[str]) -> list[str]:
 def download_prices(symbols: list[str]) -> dict[str, list[Bar]]:
     if not symbols:
         return {}
-    try:
+    empty = {symbol: [] for symbol in symbols}
+
+    def _download():
         import logging
 
         import yfinance as yf
 
         logging.getLogger("yfinance").setLevel(logging.ERROR)
-        frame = yf.download(
+        return yf.download(
             list(symbols),
             period="6mo",
             interval="1d",
@@ -58,8 +62,10 @@ def download_prices(symbols: list[str]) -> dict[str, list[Bar]]:
             threads=False,
             group_by="column",
         )
-    except Exception:
-        return {symbol: [] for symbol in symbols}
+
+    frame = isolate("download_prices", _download, _DOWNLOAD_FAILED)
+    if frame is _DOWNLOAD_FAILED:
+        return empty
     return frame_to_bars(frame, symbols)
 
 
